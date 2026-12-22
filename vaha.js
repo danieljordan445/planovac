@@ -151,7 +151,7 @@
   /* Celý průběh: připojit → nastavit čas → najít uživatele → stáhnout uložená
      měření → případně živé měření.
      opts: { uid, profile {name, birth 'RRRR-MM-DD', height, male, activity 1–5},
-             all, device (jen testy), ui: { status, chooseUser, stepOn, live, log } }
+             all, keepMemory (nic z váhy nemazat), device (jen testy), ui: { status, chooseUser, stepOn, live, log } }
      Vrací { user, created, saved[], live, battery }. */
   function connect(opts) {
     opts = opts || {};
@@ -310,7 +310,7 @@
           if (e && e.code === 'timeout') return; // co přišlo, to máme
           throw e;
         }).then(function () {
-          if (!saved.length) return;
+          if (!saved.length || opts.keepMemory) return;
           return link.write([sb, C.DEL_SAVED].concat(uid)).then(function () {
             return link.waitFor(isAck(C.DEL_SAVED), T_ACK, 'del').catch(function () {});
           });
@@ -344,6 +344,7 @@
       }).then(function () {
         if (buf.length < 22) throw new VahaError('short', buf.length);
         live = parseMeasurement(buf);
+        if (opts.keepMemory) return;
         // váha si živé měření uložila i do paměti → smazat, ať nepřijde podruhé
         return link.write([sb, C.DEL_SAVED].concat(uid)).then(function () {
           return link.waitFor(isAck(C.DEL_SAVED), T_ACK, 'del').catch(function () {});

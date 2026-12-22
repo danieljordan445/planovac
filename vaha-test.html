@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Test váhy</title>
+<style>
+*{box-sizing:border-box;margin:0}
+body{background:#0e1116;color:#e9eef3;font:16px/1.45 -apple-system,system-ui,sans-serif;padding:20px 18px 40px;max-width:480px;margin:0 auto}
+h1{font-size:22px;margin-bottom:4px}
+p,.s{color:#a3afbd;font-size:14px}
+label{display:block;font-size:13px;color:#a3afbd;margin-top:12px}
+input,select{width:100%;font:inherit;color:inherit;background:#1c222b;border:1px solid #323d4a;border-radius:10px;padding:11px 12px;margin-top:4px;min-height:46px}
+button{width:100%;font:inherit;font-weight:600;border-radius:12px;padding:14px;margin-top:12px;border:1px solid #323d4a;background:#1c222b;color:#e9eef3}
+button.main{background:#2fdcc8;border-color:#2fdcc8;color:#04201c}
+button:disabled{opacity:.45}
+#state{margin-top:18px;padding:14px;border-radius:12px;background:#151a21;border:1px solid #27303a;font-weight:600}
+#state.ok{border-color:#5ee08f;color:#5ee08f}#state.bad{border-color:#f06a5e;color:#f06a5e}
+#kg{font-size:60px;font-weight:800;text-align:center;font-variant-numeric:tabular-nums;margin:14px 0 0}
+#kg:empty{display:none}
+#out div{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid #27303a}
+pre{white-space:pre-wrap;word-break:break-all;font:12px/1.5 ui-monospace,monospace;color:#a3afbd;background:#151a21;border-radius:10px;padding:12px;margin-top:12px;min-height:60px}
+</style>
+</head>
+<body>
+<h1>Test váhy</h1>
+<p>Zkouší jen spojení. Nic neukládá, nikam neodesílá a z váhy nic nemaže.</p>
+<label>Jméno (3 písmena)<input id="name" maxlength="3" autocapitalize="characters" autocomplete="off" placeholder="DAN"></label>
+<label>Datum narození<input id="birth" type="date"></label>
+<label>Výška v cm<input id="height" type="number" inputmode="numeric" placeholder="180"></label>
+<label>Pohlaví<select id="sex"><option value="m">Muž</option><option value="f">Žena</option></select></label>
+<label>Aktivita<select id="act"><option value="1">1 – žádná</option><option value="2">2 – nízká</option><option value="3">3 – střední</option><option value="4" selected>4 – vysoká</option><option value="5">5 – velmi vysoká</option></select></label>
+<button class="main" id="go">Připojit váhu</button>
+<button id="goall">Váha není v seznamu – ukázat všechna zařízení</button>
+<div id="state">Připraveno</div>
+<div id="users"></div>
+<div id="kg"></div>
+<div id="out"></div>
+<button id="copy">Kopírovat záznam pro Clauda</button>
+<pre id="log"></pre>
+<script src="vaha.js"></script>
+<script>
+'use strict';
+var $=function(id){return document.getElementById(id);},t0=Date.now();
+function log(x){$('log').textContent+=((Date.now()-t0)/1000).toFixed(1)+' s  '+x+'\n';}
+function state(t,c){$('state').textContent=t;$('state').className=c||'';log('# '+t);}
+function kg(v){return (Math.round(v*10)/10).toFixed(1).replace('.',',')+' kg';}
+function row(a,b){var d=document.createElement('div'),x=document.createElement('span'),y=document.createElement('b');x.textContent=a;y.textContent=b;d.append(x,y);$('out').append(d);}
+function pct(v){return v==null?'nezměřeno':String(v).replace('.',',')+' %';}
+function when(ts){return new Date(ts*1000).toLocaleString('cs-CZ',{day:'numeric',month:'numeric',hour:'numeric',minute:'2-digit'});}
+function busy(b){$('go').disabled=$('goall').disabled=b;}
+function choose(users,max){
+  log('uživatelů ve váze: '+users.length+' z '+max);
+  if(!users.length)return Promise.resolve({create:true});
+  state('Kdo z váhy jsi ty? Vyber rychle, ať neusne.');
+  return new Promise(function(res){
+    function b(t,v){var e=document.createElement('button');e.textContent=t;e.onclick=function(){$('users').textContent='';res(v);};$('users').append(e);}
+    users.forEach(function(u){b((u.name||'bez jména')+' · '+u.year,{uid:u.uid});});
+    if(users.length<max)b('Nejsem tu, založit mě',{create:true});
+  });
+}
+function start(all){
+  if(!Vaha.supported()){state('Tenhle prohlížeč neumí Bluetooth. Otevři stránku v aplikaci Bluefy.','bad');return;}
+  var p={name:$('name').value,birth:$('birth').value,height:+$('height').value,male:$('sex').value==='m',activity:+$('act').value};
+  if(!Vaha.cleanName(p.name)||!p.birth||!(p.height>=100&&p.height<=220)){state('Nejdřív vyplň jméno, datum narození a výšku.','bad');return;}
+  $('log').textContent='';$('out').textContent='';$('users').textContent='';$('kg').textContent='';t0=Date.now();
+  // výběr zařízení musí začít přímo v kliknutí
+  var run=Vaha.connect({all:all,profile:p,keepMemory:true,ui:{
+    status:function(t){state(t);},log:log,chooseUser:choose,
+    stepOn:function(){state('Spojení funguje. Stoupni si bosý na váhu.','ok');},
+    live:function(v){$('kg').textContent=kg(v);}
+  }});
+  busy(true);state('Vyber váhu v seznamu…');
+  run.then(function(r){
+    state('Hotovo, data z váhy jsou v telefonu.','ok');
+    var m=r.live||r.saved.slice().sort(function(a,b){return b.ts-a.ts;})[0];
+    $('kg').textContent=kg(m.weight);
+    row('Čas měření',when(m.ts));row('Tuk',pct(m.fat));row('Svaly',pct(m.muscle));row('Voda',pct(m.water));
+    row('Kosti',m.bone==null?'nezměřeno':String(m.bone).replace('.',',')+' kg');
+    row('Měření v paměti váhy',String(r.saved.length));row('Baterie váhy',r.battery+' %');
+  },function(e){$('users').textContent='';log('chyba: '+(e&&e.name)+' / '+(e&&e.message));state(Vaha.explain(e),'bad');})
+  .then(function(){busy(false);});
+}
+$('go').onclick=function(){start(false);};
+$('goall').onclick=function(){start(true);};
+$('copy').onclick=function(){
+  var b=$('copy'),txt=$('log').textContent;
+  function sel(){var r=document.createRange();r.selectNodeContents($('log'));var s=getSelection();s.removeAllRanges();s.addRange(r);b.textContent='Označeno – podrž a dej Kopírovat';}
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(txt).then(function(){b.textContent='Zkopírováno';},sel);else sel();
+};
+log('prohlížeč: '+navigator.userAgent);log('Bluetooth v prohlížeči: '+(Vaha.supported()?'ano':'NE'));
+</script>
+</body>
+</html>

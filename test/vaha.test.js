@@ -117,3 +117,13 @@ test('zrušení během výběru uživatele', async () => {
   const p = Vaha.connect({ device: sc.device, ui: ui({ chooseUser: () => new Promise((res) => setTimeout(() => { Vaha.cancel(); res({ create: true }); }, 20)) }) });
   await assert.rejects(p, (e) => e.code === 'cancel');
 });
+
+test('keepMemory: měření se přečtou, ale z váhy se nic nemaže', async () => {
+  const t = now();
+  const sc = new FakeScale({ users: [DAN], saved: { [DAN.uid]: [{ ts: t - 86400, weight: 82.4, fat: 14.6 }] } });
+  const r = await Vaha.connect({ device: sc.device, uid: DAN.uid, keepMemory: true, ui: ui() });
+  assert.strictEqual(r.saved.length, 1);
+  assert.ok(r.live);
+  assert.strictEqual(sc.saved[DAN.uid].length, 1);
+  assert.ok(!sc.writes.some((b) => b[0] === 0xe7 && b[1] === 0x43), 'příkaz ke smazání neodešel');
+});
