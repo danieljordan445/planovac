@@ -127,6 +127,22 @@ textarea.ta{width:100%;min-height:96px;background:var(--s2);border:1px solid var
 .toast{position:fixed;left:50%;bottom:calc(86px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(8px);background:var(--s3);border:1px solid var(--line2);color:var(--ink);font-size:12px;font-weight:600;padding:9px 16px;border-radius:999px;z-index:200;opacity:0;transition:opacity .18s var(--ease),transform .18s var(--ease);pointer-events:none;}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0);}
 .hidden{display:none!important;}
+.w-steps{list-style:none;counter-reset:st;margin:4px 0 14px;}
+.w-steps li{counter-increment:st;display:flex;gap:10px;align-items:flex-start;font-size:13px;line-height:1.45;padding:7px 0;}
+.w-steps li>span{flex:1;padding-top:1px;}
+.w-steps li::before{content:counter(st);flex:0 0 22px;height:22px;border-radius:7px;background:var(--brass-soft);border:1px solid var(--brass-line);color:var(--brass);font-family:var(--font-d);font-weight:800;font-size:11px;display:flex;align-items:center;justify-content:center;}
+.w-live{font-family:var(--font-d);font-weight:800;font-size:56px;line-height:1;text-align:center;font-variant-numeric:tabular-nums;letter-spacing:-.03em;margin:18px 0 6px;transition:color .2s ease;}
+.w-live.stable{color:var(--brass);}
+.w-status{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--mut);padding:18px 2px;}
+.w-dot{width:9px;height:9px;border-radius:50%;background:var(--brass);flex-shrink:0;animation:wPulse 1.1s ease-in-out infinite;}
+@keyframes wPulse{0%,100%{opacity:.25;transform:scale(.8);}50%{opacity:1;transform:scale(1);}}
+@media(prefers-reduced-motion:reduce){.w-dot{animation:none;}}
+.w-user{display:flex;justify-content:space-between;align-items:center;width:100%;background:var(--s2);border:1px solid var(--line2);border-radius:12px;padding:13px 14px;margin-bottom:8px;cursor:pointer;font-size:14px;font-weight:600;text-align:left;transition:transform .12s var(--ease);}
+.w-user:active{transform:scale(.98);}
+.w-user span{font-size:11.5px;color:var(--mut);font-weight:500;}
+.w-met{background:var(--s2);border-radius:12px;padding:10px 12px;}
+.w-met .sub{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);font-weight:600;}
+.chips.wrap{flex-wrap:wrap;}
 .brass{color:var(--brass);}.blue{color:var(--blue);}.red{color:var(--red);}.green{color:var(--green);}.mut{color:var(--mut);}
 /* ── calendar table ── */
 .cal-table{width:100%;border-collapse:collapse;}
@@ -175,10 +191,11 @@ textarea.ta{width:100%;min-height:96px;background:var(--s2);border:1px solid var
 </div>
 <div id="modal" class="modal-bg hidden" onclick="if(event.target===this)closeModal()"><div class="modal" id="mbody"></div></div>
 <div id="toast" class="toast"></div>
+<script src="vaha.js"></script>
 <script>
 'use strict';
 /* ════════ STORAGE & SCHEMA ════════ */
-var K={days:'pv4_days',inbody:'pv4_inbody',habits:'pv4_habits',set:'pv4_settings',meta:'pv4_meta'};
+var K={days:'pv4_days',inbody:'pv4_inbody',habits:'pv4_habits',set:'pv4_settings',meta:'pv4_meta',scale:'pv4_scale'};
 function sg(k,fb){try{var v=localStorage.getItem(k);if(v==null)return fb;var p=JSON.parse(v);return p==null?fb:p;}catch(e){return fb;}}
 function ss(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){toast('Úložiště plné');}}
 function getDays(){return sg(K.days,{});}
@@ -343,6 +360,8 @@ function rToday(){
     +'<div class="field"><label>Váha kg</label><input type="text" inputmode="decimal" id="f-weight" placeholder="—" value="'+(rec.weight!=null?String(rec.weight).replace('.',','):'')+'"></div>'
     +'<div class="field"><label>Pas cm</label><input type="text" inputmode="decimal" id="f-waist" placeholder="—" value="'+(rec.waist!=null?String(rec.waist).replace('.',','):'')+'"></div>'
     +'</div>';
+  if(isToday)h+='<button class="btn btn-brass btn-full" style="margin-bottom:12px;" onclick="openWeigh()">⚖️ Zvážit se</button>';
+  if(rec.scale)h+=scaleCard(rec);
   // denní bilance
   var vi=pf(rec.in),vo=pf(rec.out);
   if(!isNaN(vi)&&vi>0&&!isNaN(vo)&&vo>0){
@@ -601,7 +620,7 @@ var METRICS=[
   {id:'water',label:'Voda',unit:'l',dec:1,good:0}
 ];
 function rBody(){
-  var ib=getIB(),h='';
+  var ib=getIB(),h=scaleTrendCard();
   var fe=fatEstimate();
   if(fe&&fe.est){
     h+='<div class="card" style="display:flex;align-items:baseline;justify-content:space-between;">'
@@ -778,7 +797,8 @@ function rmHabit(){var hab=getHab(S.habMonth);if(hab.names.length<=1)return;if(!
   setHab(S.habMonth,hab);render();}
 /* ════════ MODALY: nastavení, import/export ════════ */
 function showModal(html){document.getElementById('mbody').innerHTML=html;document.getElementById('modal').classList.remove('hidden');}
-function closeModal(){document.getElementById('modal').classList.add('hidden');}
+function closeModal(){document.getElementById('modal').classList.add('hidden');
+  if(VS&&VS.active){VS.active=false;var f=VS.pick;VS.pick=null;Vaha.cancel();if(f)f(null);}VS=null;}
 function openSettings(){
   var st=getSet();
   var h='<h2>Nastavení fáze<button onclick="closeModal()">✕</button></h2>';
@@ -791,8 +811,12 @@ function openSettings(){
     +'<div class="field"><label>Start fáze kg</label><input type="text" inputmode="decimal" id="s-sw" value="'+st.startWeight+'" style="font-size:15px;"></div>'
     +'<div class="field"><label>Start fáze datum</label><input type="date" id="s-sd" value="'+st.startDate+'" style="font-size:14px;"></div></div>';
   h+='<button class="btn btn-brass btn-full" onclick="saveSettings()">Uložit</button>';
+  h+='<div style="height:10px;"></div><div class="card-t">Váha Sanitas</div>';
+  h+='<div class="note">'+(st.scaleUid?'Spárováno: uživatel <b>'+(st.scaleUser||'?')+'</b> ve váze.':'Zatím nespárováno — stačí poprvé klepnout na ⚖️ Zvážit se.')+(st.scaleProfile?' Profil: '+profileTxt(st.scaleProfile)+'.':'')+'</div>';
+  if(st.scaleUid||st.scaleProfile)h+='<button class="btn btn-full" onclick="forgetScale()">Změnit profil / spárovat znovu</button>';
   h+='<div style="height:10px;"></div><div class="card-t">Data</div>';
   h+='<button class="btn btn-full" onclick="openImport()">Import z Claude / Notionu</button>';
+  h+='<button class="btn btn-full" onclick="openTransfer()">Přenést data do jiného prohlížeče</button>';
   h+='<button class="btn btn-full" onclick="doExport()">Stáhnout zálohu (JSON)</button>';
   h+='<label class="btn btn-full" style="display:block;cursor:pointer;">Nahrát zálohu<input type="file" accept=".json" class="hidden" onchange="doImportFile(this.files[0])"></label>';
   var meta=sg(K.meta,{});
@@ -850,6 +874,197 @@ function doImportFile(file){
     location.reload();
   }catch(ex){toast('Chybný soubor');}};
   r.readAsText(file);
+}
+/* ════════ VÁHA SANITAS (Bluetooth) ════════ */
+var VS=null; // stav okna vážení
+var ACT=[['1','žádný pohyb'],['2','nízká — procházky, lehký pohyb'],['3','střední — sport 2–4× týdně'],['4','vysoká — sport 4–6× týdně'],['5','velmi vysoká — tvrdý trénink denně']];
+function steps(a){return '<ol class="w-steps">'+a.map(function(t){return '<li><span>'+t+'</span></li>';}).join('')+'</ol>';}
+function r1(v){return Math.round(v*10)/10;}
+function f1(v){return v==null||isNaN(v)?'—':(+v).toFixed(1);}
+function hhmm(ts){var d=new Date(ts*1000);return d.getHours()+':'+pad2(d.getMinutes());}
+function profileTxt(p){return Vaha.cleanName(p.name)+' · '+p.height+' cm · aktivita '+p.activity;}
+// uloží měření z váhy: do historie + jako ranní (první) váha dne
+function applyScale(list){
+  var now=Math.floor(Date.now()/1000),log=sg(K.scale,[]),seen={},days=getDays(),dates=[],added=0,latest=null;
+  log.forEach(function(r){seen[r.ts]=1;});
+  list.filter(function(m){return m&&m.weight>0;})
+    .map(function(m){var c=Object.assign({},m);c.ts=Vaha.fixTs(m.ts,now);return c;})
+    .sort(function(a,b){return a.ts-b.ts;})
+    .forEach(function(m){
+      if(!latest||m.ts>=latest.ts)latest=m;
+      if(seen[m.ts])return;seen[m.ts]=1;added++;
+      var d=Vaha.isoLocal(m.ts);
+      var earlier=log.some(function(r){return Vaha.isoLocal(r.ts)===d&&r.ts<m.ts;});
+      log.push(m);
+      if(!earlier){
+        var rec=days[d]||{};
+        rec.weight=r1(m.weight);
+        rec.scale={time:hhmm(m.ts),fat:m.fat,water:m.water,muscle:m.muscle,bone:m.bone};
+        days[d]=rec;if(dates.indexOf(d)<0)dates.push(d);
+      }
+    });
+  log.sort(function(a,b){return a.ts-b.ts;});if(log.length>3000)log=log.slice(-3000);
+  ss(K.scale,log);setDays(days);
+  return{added:added,dates:dates,latest:latest};
+}
+function scaleMetrics(sc){
+  return '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;">'
+    +[['Tuk',sc.fat,'%'],['Svaly',sc.muscle,'%'],['Voda',sc.water,'%'],['Kosti',sc.bone,'kg']].map(function(x){
+      return '<div class="w-met"><div class="sub">'+x[0]+'</div><span class="num" style="font-size:16px;">'+f1(x[1])+'</span><span class="unit"> '+x[2]+'</span></div>';}).join('')
+    +'</div>';
+}
+function scaleCard(rec){
+  return '<div class="card" style="padding:13px 14px;"><div class="card-t">Váha Sanitas · '+rec.scale.time+'</div>'+scaleMetrics(rec.scale)
+    +(rec.scale.fat==null?'<div class="note" style="margin-bottom:0;">Tuk se nezměřil — příště stoupni bosý a se suchými chodidly.</div>':'')+'</div>';
+}
+function scaleTrendCard(){
+  var days=getDays(),lo=addDays(todayISO(),-89);
+  var keys=Object.keys(days).sort().filter(function(k){return k>=lo&&days[k].scale;});
+  if(!keys.length)return '';
+  var defs=[{id:'fat',label:'Tuk',unit:'%',good:-1},{id:'muscle',label:'Svaly',unit:'%',good:1},{id:'water',label:'Voda',unit:'%',good:0},{id:'bone',label:'Kosti',unit:'kg',good:0}];
+  var h='<div class="card"><div class="card-t">Chytrá váha · 90 dní · '+keys.length+' vážení</div>';
+  defs.forEach(function(m){
+    var vals=keys.map(function(k){return days[k].scale[m.id];}).filter(function(v){return v!=null&&!isNaN(v);});
+    if(!vals.length)return;
+    var lv=vals[vals.length-1],dl=lv-vals[0],cls='d-neu';
+    if(vals.length>1&&Math.abs(dl)>=0.05)cls=m.good===1?(dl>0?'d-good':'d-bad'):m.good===-1?(dl<0?'d-good':'d-bad'):(dl>0?'d-up':'d-down');
+    h+='<div class="met" style="cursor:default;"><span class="m-name">'+m.label+' <span class="mut" style="font-size:10px;">'+m.unit+'</span></span>'
+      +'<span class="m-spark">'+spark(vals,120,22,'var(--mut)')+'</span>'
+      +'<span class="m-val"><span class="num" style="font-size:15px;">'+f1(lv)+'</span>'+(vals.length>1?' <span class="delta '+cls+'">'+(dl>0?'+':'')+dl.toFixed(1)+'</span>':'')+'</span></div>';
+  });
+  h+='<div class="note" style="margin-bottom:0;">Váha měří proudem jen přes chodidla, InBody přes ruce i nohy — čísla se liší. Sleduj trend; kotvou pro odhad tuku zůstává InBody.</div></div>';
+  return h;
+}
+function openWeigh(edit){
+  if(!Vaha.supported()){VS={phase:'nobt'};renderWeigh();return;}
+  var st=getSet(),p=st.scaleProfile||{};
+  VS={phase:'intro',edit:!!edit||(!st.scaleUid&&!st.scaleProfile),
+    draft:{name:p.name||'',birth:p.birth||'',height:p.height||'',male:p.male!==false,activity:p.activity||4}};
+  renderWeigh();
+}
+function readProfile(){
+  var d=VS.draft,nm=Vaha.cleanName(d.name),h=parseInt(d.height,10),y=+String(d.birth).slice(0,4);
+  if(!nm){toast('Vyplň jméno (3 písmena)');return null;}
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(d.birth)||y<1920||y>new Date().getFullYear()-10){toast('Vyplň datum narození');return null;}
+  if(!(h>=100&&h<=230)){toast('Vyplň výšku v cm');return null;}
+  return{name:nm,birth:d.birth,height:h,male:!!d.male,activity:+d.activity};
+}
+function wDraft(k,v){VS.draft[k]=v;if(k==='male'||k==='activity')renderWeigh();}
+function renderWeigh(){
+  if(!VS)return;
+  var st=getSet(),h='<h2>'+(VS.phase==='done'?'Zváženo':'Zvážit se')+'<button onclick="closeModal()">✕</button></h2>';
+  if(VS.phase==='nobt'){
+    h+=ban('note','📵','<b>Tenhle prohlížeč neumí Bluetooth.</b> Safari na iPhonu ho webovým stránkám nepovolí. Plánovač proto otevři v aplikaci <b>Bluefy</b> (zdarma v App Store).');
+    h+=steps(['V App Store nainstaluj <b>Bluefy – Web BLE Browser</b>.','Zkopíruj si adresu Plánovače a otevři ji v Bluefy.','Data tam přeneseš přes ⚙️ → Přenést data do jiného prohlížeče.']);
+    h+='<button class="btn btn-full" onclick="copyText(location.href.split(\'#\')[0],\'Adresa zkopírována\')">Kopírovat adresu Plánovače</button>';
+    h+='<button class="btn btn-full btn-ghost" onclick="openTransfer()">Přenést data</button>';
+  }else if(VS.phase==='intro'){
+    if(VS.edit){
+      var d=VS.draft;
+      h+='<div class="card-t">Tvůj profil ve váze</div><div class="note" style="margin-top:-6px;">Váha z něj počítá tuk, svaly a vodu. Vyplňuješ jen poprvé.</div>';
+      h+='<div class="grid2" style="margin-bottom:10px;">'
+        +'<div class="field"><label>Jméno (3 písmena)</label><input type="text" id="wp-name" maxlength="12" placeholder="např. DAN" value="'+String(d.name).replace(/"/g,'')+'" oninput="wDraft(\'name\',this.value)" style="font-size:16px;text-transform:uppercase;"></div>'
+        +'<div class="field"><label>Výška cm</label><input type="number" inputmode="numeric" id="wp-height" placeholder="182" value="'+d.height+'" oninput="wDraft(\'height\',this.value)" style="font-size:16px;"></div>'
+        +'<div class="field" style="grid-column:1/-1;"><label>Datum narození</label><input type="date" id="wp-birth" value="'+d.birth+'" oninput="wDraft(\'birth\',this.value)" onchange="wDraft(\'birth\',this.value)" style="font-size:16px;"></div></div>';
+      h+='<div class="chips" style="margin-bottom:10px;"><button class="chip'+(d.male?' on':'')+'" onclick="wDraft(\'male\',true)">Muž</button><button class="chip'+(!d.male?' on':'')+'" onclick="wDraft(\'male\',false)">Žena</button></div>';
+      h+='<div class="sub" style="margin-bottom:6px;">Aktivita</div><div class="chips wrap" style="margin-bottom:4px;">'
+        +ACT.map(function(a){return '<button class="chip'+(+d.activity===+a[0]?' on':'')+'" onclick="wDraft(\'activity\','+a[0]+')">'+a[0]+'</button>';}).join('')+'</div>';
+      h+='<div class="note">'+d.activity+' = '+ACT[d.activity-1][1]+'</div>';
+    }
+    h+=steps(['Klepni nohou na váhu, ať se rozsvítí displej.','Klepni na <b>Připojit váhu</b> a v seznamu vyber <b>SANITAS SBF70</b>.','Až se objeví <b>Stoupni si</b>, postav se bosý na kovové plošky. Když už ses zvážil předtím, měření si vezmu z paměti váhy.']);
+    h+='<button class="btn btn-brass btn-full" onclick="weighConnect(false)">Připojit váhu</button>';
+    h+='<button class="btn btn-ghost btn-full" onclick="weighConnect(true)">Váha není v seznamu? Ukázat všechna zařízení</button>';
+    if(!VS.edit&&st.scaleProfile)h+='<div class="note">Profil: '+profileTxt(st.scaleProfile)+(st.scaleUser?' · ve váze jako '+st.scaleUser:'')+'</div>';
+  }else if(VS.phase==='busy'){
+    h+='<div class="w-status"><span class="w-dot"></span><span>'+VS.msg+'</span></div>';
+    h+='<button class="btn btn-ghost btn-full" onclick="closeModal()">Zrušit</button>';
+  }else if(VS.phase==='users'){
+    h+='<div class="sub" style="margin-bottom:10px;">Ve váze už jsou uložení tito lidé. Který jsi ty? <b class="brass">Klepni rychle</b>, váha za chvíli usne.</div>';
+    VS.users.forEach(function(u,i){h+='<button class="w-user" onclick="weighPick('+i+')">'+(u.name||'?')+' <span>nar. '+u.year+'</span></button>';});
+    if(VS.users.length<VS.max&&st.scaleProfile)h+='<button class="w-user" style="border-color:var(--brass-line);color:var(--brass);" onclick="weighPick(-1)">Nejsem tu — založit '+Vaha.cleanName(st.scaleProfile.name)+' <span>'+st.scaleProfile.height+' cm</span></button>';
+    else h+='<div class="note">Ve váze je plno (max. '+VS.max+'). Smaž někoho v původní aplikaci nebo váhu resetuj tlačítkem Reset na spodku.</div>';
+  }else if(VS.phase==='stepon'){
+    h+='<div class="sub" style="text-align:center;font-size:14px;color:var(--ink);font-weight:600;">Stoupni si bosý na váhu</div>';
+    h+='<div class="w-live'+(VS.stable?' stable':'')+'" id="w-live">'+(VS.kg?r1(VS.kg).toFixed(1):'—')+'</div>';
+    h+='<div class="sub" style="text-align:center;margin-bottom:14px;">Stůj klidně, dokud váha nedoměří tuk (pár sekund).</div>';
+    h+='<button class="btn btn-ghost btn-full" onclick="closeModal()">Zrušit</button>';
+  }else if(VS.phase==='done'){
+    var r=VS.res,m=r.latest;
+    if(!m){h+='<div class="sub">Váha neposlala žádné měření.</div>';}
+    else{
+      var dd=Vaha.isoLocal(m.ts),ws=series('weight').filter(function(x){return x.date<dd;});
+      var prev=ws.length?ws[ws.length-1]:null,dl=prev?r1(m.weight)-prev.v:NaN;
+      h+='<div class="w-live stable">'+r1(m.weight).toFixed(1)+'<span class="unit"> kg</span></div>';
+      h+='<div class="sub" style="text-align:center;margin-bottom:14px;">'+(dd===todayISO()?'dnes':fmt(dd))+' v '+hhmm(m.ts)
+        +(prev?' · <span class="delta '+(Math.abs(dl)<0.05?'d-neu':dl<0?'d-down':'d-up')+'">'+(dl>0?'+':'')+dl.toFixed(1)+' kg</span> od '+fmtShort(prev.date):'')+'</div>';
+      h+=scaleMetrics(m);
+      var day=getDays()[dd]||{},isMorning=day.scale&&day.scale.time===hhmm(m.ts);
+      h+='<div class="note">'+(isMorning?'Zapsáno jako ranní váha dne.':'Ranní váha dne už je '+f1(day.weight)+' kg — tohle měření jsem uložil jen do historie.')
+        +(r.added>1?' Z paměti váhy doplněno '+(r.added-1)+(r.added-1<5?' další':' dalších')+' měření.':'')+'</div>';
+      if(m.fat==null)h+=ban('note','🦶','<b>Tuk se nezměřil.</b> Stoupni si bosý, se suchými chodidly a na všechny kovové plošky.');
+    }
+    if(VS.battery!=null&&VS.battery<=10)h+=ban('warn','🔋','<b>Slabé baterie ve váze.</b> Vyměň je, ať se neztrácí měření.');
+    h+='<button class="btn btn-brass btn-full" onclick="closeModal()">Hotovo</button>';
+  }else if(VS.phase==='error'){
+    h+=ban('warn','⚠️','<b>Nepovedlo se.</b> '+VS.msg);
+    h+='<button class="btn btn-brass btn-full" onclick="openWeigh()">Zkusit znovu</button>';
+    h+='<button class="btn btn-ghost btn-full" onclick="closeModal()">Zavřít</button>';
+  }
+  showModal(h);
+}
+function weighConnect(all){
+  var st=getSet();
+  if(VS.edit){var pr=readProfile();if(!pr)return;st.scaleProfile=pr;setSet(st);VS.edit=false;}
+  var p=Vaha.connect({all:all,uid:st.scaleUid,profile:st.scaleProfile,ui:{
+    status:function(t){if(!VS||!VS.active)return;VS.phase='busy';VS.msg=t;renderWeigh();},
+    chooseUser:function(users,max){return new Promise(function(res){if(!VS)return res(null);VS.phase='users';VS.users=users;VS.max=max;VS.pick=res;renderWeigh();});},
+    stepOn:function(){if(!VS||!VS.active)return;VS.phase='stepon';VS.kg=null;VS.stable=false;renderWeigh();},
+    live:function(kg,stable){if(!VS)return;VS.kg=kg;VS.stable=stable;var el=document.getElementById('w-live');if(el){el.textContent=r1(kg).toFixed(1);el.classList.toggle('stable',stable);}}
+  }});
+  VS.active=true;VS.phase='busy';VS.msg='Vyber váhu v seznamu…';renderWeigh();
+  p.then(weighDone,function(e){
+    if(!VS||!VS.active)return;VS.active=false;
+    if(e&&e.name==='NotFoundError'){VS.phase='intro';renderWeigh();toast('Váha nevybrána');return;}
+    VS.phase='error';VS.msg=Vaha.explain(e);renderWeigh();
+  });
+}
+function weighPick(i){if(!VS||!VS.pick)return;var f=VS.pick;VS.pick=null;VS.phase='busy';VS.msg='Chvilku…';renderWeigh();f(i<0?{create:true}:{uid:VS.users[i].uid});}
+function weighDone(r){
+  if(!VS||!VS.active)return;VS.active=false;
+  var st=getSet();st.scaleUid=r.user.uid;st.scaleUser=r.user.name;setSet(st);
+  var res=applyScale(r.saved.concat(r.live?[r.live]:[]));
+  VS.phase='done';VS.res=res;VS.battery=r.battery;
+  S.date=todayISO();render();renderWeigh();
+}
+function forgetScale(){var st=getSet();delete st.scaleUid;delete st.scaleUser;setSet(st);closeModal();openWeigh(true);}
+/* ── přenos dat mezi prohlížeči (Safari → Bluefy) přes schránku ── */
+function dumpText(){var dump={};Object.keys(K).forEach(function(x){var v=localStorage.getItem(K[x]);if(v!=null)dump[K[x]]=v;});return JSON.stringify(dump);}
+function copyText(txt,msg,ta){
+  function fallback(){
+    var el=ta||document.createElement('textarea');
+    if(!ta){el.style.position='fixed';el.style.opacity='0';document.body.appendChild(el);}
+    el.value=txt;el.focus();el.select();var ok=false;try{ok=document.execCommand('copy');}catch(e){}
+    if(!ta)document.body.removeChild(el);
+    toast(ok?msg:'Označeno — zkopíruj ručně');
+  }
+  if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(txt).then(function(){toast(msg);},fallback);else fallback();
+}
+function openTransfer(){
+  var h='<h2>Přenos dat<button onclick="closeModal()">✕</button></h2>'
+    +steps(['Ve <b>starém</b> prohlížeči klepni na <b>Kopírovat moje data</b>.','V <b>novém</b> prohlížeči otevři Plánovač → ⚙️ → Přenést data.','Podrž prst v poli dole → Vložit → <b>Nahrát vložená data</b>.'])
+    +'<button class="btn btn-full" onclick="copyText(dumpText(),\'Data zkopírována\',document.getElementById(\'tr-ta\'))">Kopírovat moje data</button>'
+    +'<textarea class="ta" id="tr-ta" placeholder="Sem vlož zkopírovaná data"></textarea><div style="height:8px;"></div>'
+    +'<button class="btn btn-brass btn-full" onclick="pasteDump()">Nahrát vložená data</button>'
+    +'<div class="note">Nahrání přepíše data v tomhle prohlížeči.</div>';
+  showModal(h);
+}
+function pasteDump(){
+  var raw=document.getElementById('tr-ta').value.trim(),d,ks;
+  try{d=JSON.parse(raw);ks=Object.keys(d).filter(function(k){return k.indexOf('pv4_')===0&&typeof d[k]==='string';});if(!ks.length)throw 0;}
+  catch(e){toast('Tohle nejsou data z Plánovače');return;}
+  if(!confirm('Přepsat data v tomhle prohlížeči vloženými daty?'))return;
+  ks.forEach(function(k){localStorage.setItem(k,d[k]);});
+  location.reload();
 }
 /* ════════ BINDINGS & BOOT ════════ */
 function bind(){
